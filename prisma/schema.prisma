@@ -1,0 +1,116 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL=postgresql://neondb_owner:npg_4U8AgMCtdPwh@ep-still-lab-aon9w721.c-2.ap-southeast-1.aws.neon.tech/neondb?sslmode=require")
+}
+
+/////////////////////
+// Models
+/////////////////////
+
+/// Users / Mechanics table
+model User {
+  id        Int      @id @default(autoincrement())
+  name      String
+  email     String?  @unique
+  role      String   @default("MECHANIC")
+  phone     String?
+
+  assignedTickets ServiceTicket[] @relation("MechanicAssignments")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Customers (vehicle owners)
+model Customer {
+  id        Int      @id @default(autoincrement())
+  name      String
+  whatsapp  String?
+
+  vehicles  Vehicle[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/// Vehicles table
+model Vehicle {
+  id         Int      @id @default(autoincrement())
+  plate      String   @unique
+  brand      String?
+  mileageKm  Int      @default(0)
+
+  customer   Customer @relation(fields: [customerId], references: [id])
+  customerId Int
+
+  tickets    ServiceTicket[]
+
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+/// Main transaction / service ticket (invoice)
+model ServiceTicket {
+  id                 Int          @id @default(autoincrement())
+  invoiceId          String       @unique
+  status             String       @default("QUEUE")
+  complaint          String?
+  notes              String?
+
+  createdAt          DateTime     @default(now())
+  startedAt          DateTime?
+  completedAt        DateTime?
+  updatedAt          DateTime     @updatedAt
+
+  vehicle            Vehicle      @relation(fields: [vehicleId], references: [id])
+  vehicleId          Int
+
+  assignedMechanic   User?        @relation("MechanicAssignments", fields: [assignedMechanicId], references: [id], onDelete: SetNull)
+  assignedMechanicId Int?
+
+  items              TicketItem[]
+  payment            Payment?
+
+  @@index([vehicleId])
+  @@index([assignedMechanicId])
+}
+
+/// Invoice line items (spareparts or labor)
+model TicketItem {
+  id              Int           @id @default(autoincrement())
+  name            String
+  qty             Int           @default(1)
+  unitPrice       Decimal
+  totalPrice      Decimal
+
+  serviceTicket   ServiceTicket @relation(fields: [serviceTicketId], references: [id], onDelete: Cascade)
+  serviceTicketId Int
+
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([serviceTicketId])
+}
+
+/// Payments linked to completed ServiceTicket
+model Payment {
+  id              Int           @id @default(autoincrement())
+
+  serviceTicket   ServiceTicket @relation(fields: [serviceTicketId], references: [id], onDelete: Cascade)
+  serviceTicketId Int           @unique
+
+  subtotal        Decimal
+  tax             Decimal
+  total           Decimal
+  method          String
+
+  paidAt          DateTime      @default(now())
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([serviceTicketId])
+}
